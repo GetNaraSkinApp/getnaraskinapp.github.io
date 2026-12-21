@@ -1,0 +1,58 @@
+# Publishes a copy of the Nara web app from aarishschool5-tech/nara at https://getnaraskinapp.github.io/
+# It runs every hour, on every push here, and from the Actions tab (Run workflow), so the copy
+# never falls more than an hour behind the main app. Nothing in this repository needs editing.
+name: Publish Nara
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Get the latest Nara
+        uses: actions/checkout@v4
+        with:
+          repository: aarishschool5-tech/nara
+          ref: main
+          path: nara
+
+      - name: Build the site
+        run: |
+          mkdir site
+          cd nara
+          cp index.html styles.css app.js products.js learn.js config.js legal.js sw.js \
+             privacy.html terms.html support.html about.html manifest.webmanifest ../site/
+          cp -r fonts icons quiz ../site/
+          cd ../site
+          # This copy's own address (used for links the iPhone app opens).
+          sed -i "s#SITE_URL: '[^']*'#SITE_URL: 'https://getnaraskinapp.github.io/'#" config.js
+          grep -q "SITE_URL: 'https://getnaraskinapp.github.io/'" config.js
+          # Testing switches stay off on the public copy.
+          sed -i -E 's/DEV_TOOLS:\s*true/DEV_TOOLS: false/' config.js
+          # Any unknown address opens the app.
+          cp index.html 404.html
+          touch .nojekyll
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
